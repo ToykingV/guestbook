@@ -238,13 +238,88 @@
     }
 
     function initSnow() {
-        const canvas = $('#snowCanvas'); const ctx = canvas.getContext('2d'); let flakes = []; let running = true; let rafId;
-        const resize = () => { canvas.width = window.innerWidth; canvas.height = window.innerHeight; };
-        const seed = () => { flakes = Array.from({ length: Math.min(130, Math.floor(window.innerWidth / 8)) }, () => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, r: Math.random() * 3 + 1, speed: Math.random() * 1.5 + 0.5, drift: Math.random() * 0.8 - 0.4 })); };
-        const draw = () => { if (!running) return; ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = 'rgba(255,255,255,.8)'; flakes.forEach((f) => { f.y += f.speed; f.x += f.drift; if (f.y > canvas.height + f.r) { f.y = -f.r; f.x = Math.random() * canvas.width; } if (f.x < -5) f.x = canvas.width + 5; if (f.x > canvas.width + 5) f.x = -5; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill(); }); rafId = requestAnimationFrame(draw); };
-        const updateButton = () => { $('#snowToggle').classList.toggle('active', running); $('#snowToggle').setAttribute('aria-pressed', String(running)); $('#snowToggle').textContent = running ? '❄️ 正在下雪' : '❄️ 开始下雪'; };
-        const toggle = () => { running = !running; updateButton(); if (running) { seed(); draw(); } else { cancelAnimationFrame(rafId); ctx.clearRect(0, 0, canvas.width, canvas.height); } };
-        resize(); seed(); updateButton(); draw(); window.addEventListener('resize', () => { resize(); if (running) seed(); }); $('#snowToggle').addEventListener('click', toggle);
+        const canvas = $('#snowCanvas');
+        const button = $('#snowToggle');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { button.hidden = true; return; }
+        let flakes = [];
+        let running = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let rafId;
+        let previousTime;
+
+        // 预先绘制带描边的雪花，每帧只绘制贴图。
+        const sprite = document.createElement('canvas');
+        sprite.width = sprite.height = 64;
+        const pen = sprite.getContext('2d');
+        pen.translate(32, 32);
+        pen.lineCap = 'round';
+        pen.beginPath();
+        for (let arm = 0; arm < 6; arm += 1) {
+            pen.rotate(Math.PI / 3);
+            pen.moveTo(0, 0);
+            pen.lineTo(22, 0);
+            pen.moveTo(19, 0);
+            pen.lineTo(12, 6);
+            pen.moveTo(19, 0);
+            pen.lineTo(12, -6);
+        }
+        pen.lineWidth = 7;
+        pen.strokeStyle = '#b34b82';
+        pen.stroke();
+        pen.lineWidth = 3.6;
+        pen.strokeStyle = '#fffaff';
+        pen.stroke();
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            flakes = Array.from({ length: Math.min(88, Math.floor(canvas.width / 11)) }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: Math.random() * 13 + 13,
+                speed: Math.random() * 35 + 22,
+                drift: Math.random() * 19 - 9.5,
+                angle: Math.random() * Math.PI,
+            }));
+        }
+
+        function draw(now) {
+            if (!running) return;
+            const elapsed = previousTime === undefined ? 0 : Math.min((now - previousTime) / 1000, .05);
+            previousTime = now;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            flakes.forEach((f) => {
+                f.y += f.speed * elapsed;
+                f.x += f.drift * elapsed;
+                f.angle += .24 * elapsed;
+                if (f.y > canvas.height + f.size) { f.y = -f.size; f.x = Math.random() * canvas.width; }
+                if (f.x < -f.size) f.x = canvas.width + f.size;
+                if (f.x > canvas.width + f.size) f.x = -f.size;
+                ctx.save();
+                ctx.translate(f.x, f.y);
+                ctx.rotate(f.angle);
+                ctx.drawImage(sprite, -f.size / 2, -f.size / 2, f.size, f.size);
+                ctx.restore();
+            });
+            rafId = requestAnimationFrame(draw);
+        }
+
+        function updateSnow() {
+            button.classList.toggle('active', running);
+            button.setAttribute('aria-pressed', String(running));
+            button.textContent = running ? '❄ 暂停飘雪' : '❄ 开启飘雪';
+            if (running) {
+                previousTime = undefined;
+                rafId = requestAnimationFrame(draw);
+            } else {
+                cancelAnimationFrame(rafId);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+        }
+        resize();
+        updateSnow();
+        window.addEventListener('resize', resize);
+        button.addEventListener('click', () => { running = !running; updateSnow(); });
     }
 
     function init() {
