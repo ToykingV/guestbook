@@ -273,10 +273,10 @@
         function resize() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
-            flakes = Array.from({ length: Math.min(88, Math.floor(canvas.width / 11)) }, () => ({
+            flakes = Array.from({ length: Math.min(58, Math.floor(canvas.width / 15)) }, () => ({
                 x: Math.random() * canvas.width,
                 y: Math.random() * canvas.height,
-                size: Math.random() * 13 + 13,
+                size: Math.random() * 9 + 11,
                 speed: Math.random() * 35 + 22,
                 drift: Math.random() * 19 - 9.5,
                 angle: Math.random() * Math.PI,
