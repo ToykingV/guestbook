@@ -3,7 +3,7 @@
     'use strict';
 
     const DEFAULT_CONFIG = { owner: 'toykingv', repo: 'guestbook' };
-    const TOKEN_SESSION_KEY = '';
+    const TOKEN_SESSION_KEY = 'guestbook_session_credential';
     const PLAIN_ISSUE_MARKER = '<!-- guestbook:plain-v1 -->';
     const $ = (sel) => document.querySelector(sel);
     const $$ = (sel) => document.querySelectorAll(sel);
