@@ -92,7 +92,7 @@
                     </button>
                     <button type="reset" class="btn-reset">🗑️ 清空</button>
                 </div>
-                <p class="submit-note">浏览公开留言不需要 Token；发布前请<a href="#" class="config-link">配置自己的 GitHub Token</a>。留言会公开，请勿填写个人资料。</p>
+                <p class="submit-note" hidden>浏览公开留言不需要 Token；发布前请<a href="#" class="config-link">配置自己的 GitHub Token</a>。留言会公开，请勿填写个人资料。</p>
             </form>
             <div id="formStatus" class="form-status" role="status"></div>
         </section>
@@ -107,7 +107,7 @@
                     <button class="sort-btn" data-sort="oldest" aria-pressed="false">最早</button>
                 </div>
             </div>
-            <form id="searchForm" class="search-form" role="search">
+            <form id="searchForm" class="search-form" role="search" hidden>
                 <label class="sr-only" for="searchInput">查找留言</label>
                 <div class="search-box">
                     <span class="search-icon" aria-hidden="true">⌕</span>
@@ -116,7 +116,7 @@
                     <button type="button" class="search-clear" id="clearSearch" aria-label="清除搜索">×</button>
                 </div>
             </form>
-            <p id="searchStatus" class="search-status" aria-live="polite"></p>
+            <p id="searchStatus" class="search-status" aria-live="polite" hidden></p>
             <div id="messagesList" class="messages-list">
                 <div class="loading">🔄 正在加载留言...</div>
             </div>
