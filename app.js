@@ -2,9 +2,11 @@
 (function () {
     'use strict';
 
-    const DEFAULT_CONFIG = { owner: 'toykingv', repo: 'guestbook', token: '' };
-    // 留空：自动倒数到下一个元旦。自定义示例：'2027-02-06T00:00:00'（访客本地时间）。
-    const CUSTOM_COUNTDOWN_TARGET = '';
+    const DEFAULT_CONFIG = { owner: 'toykingv', repo: 'guestbook' };
+    // 部署 Worker 后把地址填在这里；切勿把 GitHub Token 填入前端。
+    const SUBMIT_API_URL = 'https://YOUR-WORKER.workers.dev/api/messages';
+    // 可选：在 Cloudflare Turnstile 创建站点后填入公开 Site Key；Secret 只放 Worker。
+    const TURNSTILE_SITE_KEY = '';
     const $ = (sel) => document.querySelector(sel);
     const $$ = (sel) => document.querySelectorAll(sel);
     const PER_PAGE = 10;
@@ -14,22 +16,23 @@
     let hasNextPage = false;
     let searchTerm = '';
     let activeRequest;
+    let turnstileToken = '';
+    let turnstileWidgetId;
 
     function loadConfig() {
         try {
             const saved = localStorage.getItem('guestbook_config');
-            if (saved) return { ...DEFAULT_CONFIG, ...JSON.parse(saved) };
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                const safeConfig = { owner: parsed.owner || DEFAULT_CONFIG.owner, repo: parsed.repo || DEFAULT_CONFIG.repo };
+                if (Object.prototype.hasOwnProperty.call(parsed, 'token')) saveConfig(safeConfig);
+                return safeConfig;
+            }
         } catch (_) {}
         return { ...DEFAULT_CONFIG };
     }
 
-    function saveConfig(cfg) { localStorage.setItem('guestbook_config', JSON.stringify(cfg)); }
-
-    function getAuthHeaders(cfg) {
-        const headers = { 'Content-Type': 'application/json' };
-        if (cfg.token) headers.Authorization = `Bearer ${cfg.token}`;
-        return headers;
-    }
+    function saveConfig(cfg) { localStorage.setItem('guestbook_config', JSON.stringify({ owner: cfg.owner, repo: cfg.repo })); }
 
     function timeAgo(dateStr) {
         const diff = Math.max(0, Date.now() - new Date(dateStr).getTime());
@@ -69,7 +72,7 @@
             params.set('state', 'open');
             params.set('direction', order);
         }
-        const res = await fetch(`${endpoint}?${params}`, { headers: getAuthHeaders(cfg), signal });
+        const res = await fetch(`${endpoint}?${params}`, { signal });
         if (!res.ok) throw new Error(`GitHub API：${res.status} ${res.statusText}`);
         const data = await res.json();
         return {
@@ -80,15 +83,36 @@
         };
     }
 
-    async function createIssue(cfg, title, body) {
-        const url = issuesEndpoint(cfg);
-        const res = await fetch(url, { method: 'POST', headers: getAuthHeaders(cfg), body: JSON.stringify({ title, body }) });
-        if (!res.ok) throw new Error(`发布失败: ${res.status} ${res.statusText}`);
-        return res.json();
+    async function createIssue(payload) {
+        if (SUBMIT_API_URL.includes('YOUR-WORKER')) throw new Error('留言发布服务尚未配置。请站点管理员先部署 Cloudflare Worker 并填写它的地址。');
+        let endpoint;
+        try { endpoint = new URL(SUBMIT_API_URL); } catch (_) { throw new Error('留言发布服务地址无效，请联系站点管理员。'); }
+        const isLocal = endpoint.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(endpoint.hostname);
+        if (endpoint.protocol !== 'https:' && !isLocal) {
+            throw new Error('留言发布服务必须使用 HTTPS。');
+        }
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            credentials: 'omit',
+            redirect: 'error',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        }).catch(() => {
+            throw new Error('暂时连不上留言发布服务，请稍后重试。');
+        });
+        const result = await res.json().catch(() => null);
+        if (!res.ok) throw new Error(result?.error || `发布失败：HTTP ${res.status}`);
+        if (result?.ok !== true) throw new Error('发布服务返回了未知结果，请先确认留言是否已出现。');
     }
 
     function issueData(issue) {
         const name = issue.title.replace(/^\[留言\]\s*/, '');
+        if ((issue.body || '').startsWith('<!-- guestbook:plain-v1 -->\n')) {
+            const lines = issue.body.split('\n').slice(3).map((line) => line.startsWith('    ') ? line.slice(4) : line);
+            const emailLine = lines.shift() || '';
+            if (lines[0] === '💬 留言：') lines.shift();
+            return { name, email: emailLine.replace(/^📧 邮箱：\s*/, '').trim(), message: lines.join('\n').trim() };
+        }
         const emailMatch = issue.body && issue.body.match(/📧(?:\s*\*\*邮箱：\*\*|\s*)\s*(.+)/);
         const msgMatch = issue.body && issue.body.match(/💬(?:\s*\*\*留言：\*\*|\s*)\s*([\s\S]+?)(?:\n---|$)/);
         return { name, email: emailMatch ? emailMatch[1].trim() : '', message: msgMatch ? msgMatch[1].trim() : issue.body || '' };
@@ -173,25 +197,28 @@
 
     async function handleSubmit(e) {
         e.preventDefault();
-        const cfg = loadConfig();
-        if (!cfg.owner || !cfg.repo) { showStatus('formStatus', '请先配置 GitHub 仓库信息 ⚙️', 'error'); return; }
         const username = $('#username').value.trim();
         const email = $('#email').value.trim();
         const message = $('#message').value.trim();
+        const website = $('#website').value.trim();
         if (!username || !message) { showStatus('formStatus', '昵称和留言内容不能为空！', 'error'); return; }
+        if (TURNSTILE_SITE_KEY && !turnstileToken) { showStatus('formStatus', '请先完成人机验证。', 'error'); return; }
         const btn = $('#submitBtn'); btn.disabled = true; $('.btn-text').style.display = 'none'; $('.btn-loading').style.display = 'inline';
         try {
-            await createIssue(cfg, `[留言] ${username}`, `👤 **昵称：** ${username}\n📧 **邮箱：** ${email || '未填写'}\n\n---\n\n💬 **留言：**\n${message}`);
+            await createIssue({ username, email, message, website, turnstileToken });
             showStatus('formStatus', '🎉 留言发布成功！感谢你的留言～', 'success');
             $('#guestbookForm').reset(); $('#charCount').textContent = '0';
             clearSearch();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
-            let msg = err.message;
-            if (msg.includes('404')) msg = '仓库不存在或无权限访问，请检查配置';
-            if (msg.includes('403')) msg = 'API 速率限制或权限不足，建议配置 Token';
-            showStatus('formStatus', `❌ ${msg}`, 'error');
-        } finally { btn.disabled = false; $('.btn-text').style.display = 'inline'; $('.btn-loading').style.display = 'none'; }
+            showStatus('formStatus', `❌ ${err.message}`, 'error');
+        } finally {
+            if (turnstileWidgetId !== undefined) {
+                turnstileToken = '';
+                window.turnstile.reset(turnstileWidgetId);
+            }
+            btn.disabled = false; $('.btn-text').style.display = 'inline'; $('.btn-loading').style.display = 'none';
+        }
     }
 
     function showStatus(id, text, type) {
@@ -203,39 +230,8 @@
         if (type === 'success') el.statusTimer = setTimeout(() => { el.style.display = 'none'; }, 4000);
     }
 
-    function openConfig() { const cfg = loadConfig(); $('#cfgOwner').value = cfg.owner; $('#cfgRepo').value = cfg.repo; $('#cfgToken').value = cfg.token; $('#configModal').style.display = 'flex'; }
+    function openConfig() { const cfg = loadConfig(); $('#cfgOwner').value = cfg.owner; $('#cfgRepo').value = cfg.repo; $('#configModal').style.display = 'flex'; }
     function closeConfig() { $('#configModal').style.display = 'none'; $('#configStatus').style.display = 'none'; }
-
-    function getCountdownTarget(now) {
-        if (CUSTOM_COUNTDOWN_TARGET) {
-            const customTarget = new Date(CUSTOM_COUNTDOWN_TARGET);
-            if (customTarget > now) return { date: customTarget, custom: true };
-            console.warn('CUSTOM_COUNTDOWN_TARGET 无效或已过期，已改为倒数到下一个元旦。');
-        }
-        return { date: new Date(now.getFullYear() + 1, 0, 1), custom: false };
-    }
-    function startCountdown() {
-        let target;
-        const fields = ['Days', 'Hours', 'Minutes', 'Seconds'].map((unit) => $(`#countdown${unit}`));
-        function tick() {
-            const now = new Date();
-            if (!target || now >= target.date) {
-                target = getCountdownTarget(now);
-                const year = target.date.getFullYear();
-                $('#countdownTarget').textContent = target.custom
-                    ? target.date.toLocaleString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-                    : `${year}年1月1日`;
-                $('.countdown-card').dataset.year = String(year);
-                $('#countdownNote').textContent = target.custom
-                    ? '当前使用自定义目标日期，到期后恢复元旦倒计时'
-                    : '按本地时间计算，跨年后自动切换到下一年的 1 月 1 日';
-            }
-            const seconds = Math.ceil((target.date - now) / 1000);
-            [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60, seconds % 60]
-                .forEach((value, i) => { fields[i].textContent = String(value).padStart(2, '0'); });
-        }
-        tick(); setInterval(tick, 1000);
-    }
 
     function initSnow() {
         const canvas = $('#snowCanvas');
@@ -318,8 +314,39 @@
         }
         resize();
         updateSnow();
+        const toggle = () => { running = !running; updateSnow(); };
         window.addEventListener('resize', resize);
-        button.addEventListener('click', () => { running = !running; updateSnow(); });
+        button.addEventListener('click', toggle);
+        return () => {
+            running = false;
+            updateSnow();
+            canvas.hidden = true;
+            button.hidden = true;
+            window.removeEventListener('resize', resize);
+            button.removeEventListener('click', toggle);
+        };
+    }
+
+    function initTurnstile() {
+        if (!TURNSTILE_SITE_KEY) return;
+        const container = $('#turnstileContainer');
+        container.hidden = false;
+        const script = document.createElement('script');
+        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.defer = true;
+        script.onload = () => {
+            turnstileWidgetId = window.turnstile.render(container, {
+                sitekey: TURNSTILE_SITE_KEY,
+                theme: 'light',
+                action: 'guestbook_submit',
+                callback: (token) => { turnstileToken = token; },
+                'expired-callback': () => { turnstileToken = ''; },
+                'error-callback': () => { turnstileToken = ''; },
+            });
+        };
+        script.onerror = () => showStatus('formStatus', '人机验证加载失败，请刷新页面重试。', 'error');
+        document.head.appendChild(script);
     }
 
     function init() {
@@ -341,7 +368,7 @@
         $('#clearSearch').addEventListener('click', clearSearch);
         $('#configLink').addEventListener('click', (e) => { e.preventDefault(); openConfig(); }); $('#modalClose').addEventListener('click', closeConfig); $('#configModal').addEventListener('click', (e) => { if (e.target === $('#configModal')) closeConfig(); });
         $('#saveConfig').addEventListener('click', () => {
-            const cfg = { owner: $('#cfgOwner').value.trim(), repo: $('#cfgRepo').value.trim(), token: $('#cfgToken').value.trim() };
+            const cfg = { owner: $('#cfgOwner').value.trim(), repo: $('#cfgRepo').value.trim() };
             if (!/^[\w-]+$/.test(cfg.owner) || !/^[\w.-]+$/.test(cfg.repo)) {
                 showStatus('configStatus', '请输入有效的 GitHub 用户名和仓库名。', 'error');
                 return;
@@ -351,7 +378,11 @@
             clearSearch();
         });
         document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeConfig(); });
-        startCountdown(); initSnow(); loadMessages(1);
+        const phase = window.startNewYearCelebration({
+            startSnow: initSnow,
+            onFinale: () => { activeRequest?.abort(); closeConfig(); },
+        });
+        if (phase !== 'finale') { initTurnstile(); loadMessages(1); }
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -1,131 +1,158 @@
-# 📝 Guestbook — GitHub 留言板
+# 冬日祝福簿
 
-一个纯前端、零后端的留言板网页，利用 **GitHub Issues** 作为数据存储，可部署在 **GitHub Pages** 上供任何人访问和留言。
+一个以 GitHub Issues 保存内容的新年留言板。公开留言由浏览器直接读取；发布留言经 Cloudflare Worker 代理，因此访客不需要 GitHub 账号，也不需要填写 Token。
 
-## ✨ 功能特性
+## 功能
 
-- 🌐 **零后端** — 纯静态页面，利用 GitHub Issues API 存储数据
-- 🎨 **精美 UI** — 深色主题 + 流畅动画，支持移动端响应式
-- 💬 **实时留言** — 访客填写昵称和留言即可发布
-- 🔄 **排序切换** — 支持按最新/最早排序浏览
-- 📄 **分页浏览** — 上一页/下一页浏览 GitHub Issues 留言
-- 🔎 **留言搜索** — 搜索 GitHub Issues 标题和正文中的昵称、留言内容
-- 🎆 **新年倒计时** — 自动显示距离下一个 1 月 1 日的时间，跨年后自动切换年份
-- ❄️ **常态飘雪** — 页面打开后自动下雪，按钮可暂停/恢复；白色雪花带粉紫描边，深色背景下清晰可见
-- 🎀 **洛丽塔新年主题** — 樱粉、奶油白、蝴蝶结与蕾丝装饰
-- 🔒 **可选 Token** — 配置 GitHub Token 可提高 API 速率限制
-- 📱 **响应式** — 手机、平板、桌面完美适配
+- 固定倒数至北京时间 2027 年元旦，也可手动更换日期
+- 洛丽塔新年主题、常态飘雪与动画开关
+- 元旦零点停雪放烟花，十分钟后页面碎成方块颗粒，只留下「新年快乐」和烟花
+- GitHub Issues 留言分页、最新/最早排序和关键词搜索
+- 访客匿名发布，GitHub Token 只保存在 Worker Secret
+- 蜜罐、服务端字段校验、来源限制和频率限制
+- 可选 Cloudflare Turnstile 人机验证
+- 手机、平板和桌面响应式布局
 
-## 🚀 快速部署（5 分钟）
+## 架构
 
-### 第 1 步：Fork 或创建仓库
+```text
+读取/搜索：访客浏览器 ──────────────> GitHub 公共 API
+发布留言：访客浏览器 -> Cloudflare Worker -> GitHub Issues
+                              └── GITHUB_TOKEN（Secret）
+```
 
-1. 在 GitHub 上创建一个**公开仓库**，名称随意（如 `guestbook`）
-2. 将本目录下的三个文件上传到仓库根目录：
-   - `index.html`
-   - `style.css`
-   - `app.js`
+不要把 GitHub Token 写进 `app.js`、HTML 或 `wrangler.toml`，也不要尝试在前端拆分或混淆 Token。浏览器最终总能还原它，GitHub 也可能撤销检测到的密钥。
 
-### 第 2 步：开启 GitHub Pages
+## 第一次部署
 
-1. 进入仓库 → **Settings** → **Pages**
-2. **Source** 选择 `Deploy from a branch`
-3. **Branch** 选择 `main`（或 `master`）→ 点击 **Save**
-4. 等待约 30 秒，访问 `https://<你的用户名>.github.io/<仓库名>/`
+### 1. 准备 GitHub 仓库和 Token
 
-### 第 3 步：配置留言板
+1. 确认目标仓库已启用 Issues，建议使用公开仓库。
+2. 在 GitHub 的 **Settings → Developer settings → Personal access tokens → Fine-grained tokens** 新建 Token。
+3. Repository access 只选择留言板仓库；Repository permissions 只授予 **Issues: Read and write**。
+4. 如果任何 Token 曾经出现在聊天、代码、提交记录或网页中，先在 GitHub 撤销它，再创建新的 Token。本项目不会使用已经暴露的 Token。
 
-打开网页后：
+### 2. 部署 Cloudflare Worker
 
-1. 点击页面底部的 **⚙️ 配置** 按钮
-2. 填写你的 **GitHub 用户名** 和 **仓库名称**
-3. （可选）生成一个 [GitHub Token](https://github.com/settings/tokens) 填入，可提高 API 调用限额
-4. 点击 **💾 保存配置**
+先安装 Node.js，然后在项目目录执行：
 
-> ⚠️ **Token 仅保存在访客的浏览器 localStorage 中，不会上传到任何服务器。**
+```bash
+npx wrangler@4 login
+```
 
-### 第 4 步：（推荐）预填默认配置
+把 `wrangler.toml.example` 复制为 `wrangler.toml`，修改：
 
-如果你想让访客打开就能直接用、无需手动配置，直接修改 `app.js` 顶部的 `DEFAULT_CONFIG`：
+```toml
+[vars]
+GITHUB_OWNER = "toykingv"
+GITHUB_REPO = "guestbook"
+ALLOWED_ORIGINS = "https://toykingv.github.io"
+```
+
+GitHub Pages 的 Origin 只有协议和域名，不包含 `/guestbook/` 路径。本地调试时可临时加入 `http://127.0.0.1:4173`，多个来源用英文逗号分隔。
+
+把新 Token 保存为 Cloudflare Secret；输入时终端不会回显：
+
+```bash
+npx wrangler@4 deploy
+npx wrangler@4 secret put GITHUB_TOKEN
+```
+
+部署结束会返回类似 `https://new-year-guestbook-api.<账号>.workers.dev` 的地址，发布接口为该地址后加 `/api/messages`。
+
+### 3. 连接前端
+
+在 `app.js` 顶部填写完整接口地址：
 
 ```javascript
-const DEFAULT_CONFIG = {
-    owner: '你的GitHub用户名',
-    repo:  '你的仓库名',
-    token: '',  // 留空即可，访客浏览器会用自己的匿名配额
-};
+const SUBMIT_API_URL = 'https://new-year-guestbook-api.<账号>.workers.dev/api/messages';
 ```
 
-同时修改 `index.html` 中 `<script src="app.js">` 之前的部分，无需改动。
-
-推送后 GitHub Pages 会自动更新。
-
-## 📋 使用说明
-
-- 任何人打开网页 → 输入昵称 + 留言 → 点击发布
-- 留言会以 **GitHub Issue** 的形式保存在你的仓库中
-- 你可以在仓库的 Issues 页面统一管理（置顶、锁定、删除等）
-- 每条留言的 Issue 标题格式为 `[留言] 昵称`
-
-### 修改倒计时目标
-
-无需把年份写死成 2027。`app.js` 中的 `getCountdownTarget()` 会根据浏览器本地时间自动设为“当前年份的下一年 1 月 1 日”：例如 2026 年显示 2027-01-01，到了 2027 年会自动显示 2028-01-01。
-
-若想改成其他目标日期，只需修改 `app.js` 顶部这一行：
+仓库读取位置也在 `app.js` 顶部配置：
 
 ```javascript
-const CUSTOM_COUNTDOWN_TARGET = '2027-02-06T00:00:00';
+const DEFAULT_CONFIG = { owner: 'toykingv', repo: 'guestbook' };
 ```
 
-留空 `''` 就会恢复为自动倒数到下一个元旦。目标时间按访客浏览器的本地时区解释；页面中的日期和装饰年份会跟着目标自动更新。
+如果 Worker 地址仍是示例占位符，页面会明确显示“发布服务尚未配置”，不会尝试直接调用 GitHub 写入接口。
 
-留言分页和搜索都通过 GitHub Issues API 获取数据。搜索使用 GitHub 的 Issues 搜索接口，匿名访问的 API 额度较低；遇到限额时可在页面配置只读公开仓库可用的 Token（发布留言仍需要有写入权限的 Token）。
+### 4. 部署 GitHub Pages
 
-## 🔧 进阶配置
+1. 将本项目文件提交到仓库。
+2. 在仓库 **Settings → Pages** 中选择 **Deploy from a branch**。
+3. 选择 `main` 分支和根目录并保存。
+4. 打开 `https://<用户名>.github.io/<仓库名>/` 测试读取与发布。
 
-### 提高 API 限额
+## 可选：启用 Turnstile
 
-未认证请求：每小时 60 次  
-认证请求（带 Token）：每小时 5000 次
+仅靠 CORS 不能阻止脚本直接请求 Worker。公开站点建议同时启用频率限制和 Turnstile。
 
-搜索走 GitHub Search API，匿名额度通常低于普通 Issues 读取。搜索结果依照 GitHub Search API 的索引，最多可翻阅前 1,000 条匹配结果；日常分页读取不受这个搜索上限影响。
+1. 在 Cloudflare Turnstile 中创建站点，添加 GitHub Pages 域名。
+2. 把公开的 Site Key 写入 `app.js`：
 
-**生成 Token 步骤：**
-1. GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)
-2. 点击 **Generate new token** → 勾选 `public_repo` 权限
-3. 复制 Token，粘贴到配置弹窗中
+   ```javascript
+   const TURNSTILE_SITE_KEY = '你的公开 Site Key';
+   ```
 
-### 自定义样式
+3. 把 Secret Key 保存到 Worker，绝不能写入前端：
 
-编辑 `style.css` 中的 `:root` 变量即可一键换色：
+   ```bash
+   npx wrangler@4 secret put TURNSTILE_SECRET
+   ```
 
-```css
-:root {
-    --primary: #6366f1;       /* 主色调 */
-    --bg: #0f172a;            /* 背景色 */
-    --bg-card: #1e293b;       /* 卡片背景 */
-    --text: #e2e8f0;          /* 文字颜色 */
-    /* ... */
-}
+前端只会在配置 Site Key 后显示验证组件；Worker 只会在配置 `TURNSTILE_SECRET` 后强制验证。两边应同时启用。
+
+`wrangler.toml.example` 已配置 `GUESTBOOK_RATE_LIMITER`，默认同一 Cloudflare 机房内每个来源 IP 每分钟最多 3 次请求。这是防刷措施，不是全局配额。Worker 会强制要求该绑定存在。
+
+## 修改倒计时
+
+活动日期固定为北京时间 2027 年 1 月 1 日零点，不会自动跳到下一年。以后如果要更换活动日期，修改 `celebration.js` 顶部：
+
+```javascript
+const COUNTDOWN_TARGET = '2027-01-01T00:00:00+08:00';
 ```
 
-## 📁 文件结构
+`+08:00` 代表北京时间。所有时区的访客在同一时刻进入终场，不依赖浏览器所在的时区，但需要设备时钟正确。修改时间并重新部署后，终场截止点也会改为新时间的 10 分钟后。
 
-```
+### 跨年烟花与清场
+
+- 倒计时归零时停雪并开始放烟花。页面顶部显示「页面即将清空」，倒数固定从跨年时刻算起；刷新不会重置 10 分钟。
+- 10 分钟后，页面碎成方块颗粒并淡出，只留下烟花和「新年快乐」。这只改变画面，GitHub Issues 里的留言不会删除。
+- 从北京时间 2027 年 1 月 1 日 00:10 起，刷新或重新打开只会显示终场，不再闪现留言板，也不请求留言列表。次日及以后不会自动恢复。
+- 本地访问 `http://127.0.0.1:4173/?preview=new-year` 可加速预览：5 秒到零点，再过 12 秒清场。公开网站上的同名参数不生效。
+- 系统开启「减少动态效果」时，烟花改为静态图案，省略碎裂动画。
+
+## 留言格式与管理
+
+- 每条留言会创建标题为 `[留言] 昵称` 的 GitHub Issue。
+- 邮箱为选填项，但填写后会公开显示在页面和 Issue 中。
+- 可直接在 GitHub Issues 中关闭或删除不合适的留言。
+- Worker 将访客输入按纯文本写入，避免代发 `@提及` 或外部图片等 GitHub Markdown 内容。
+- 公开 API 的匿名读取额度有限；搜索最多可翻阅前 1,000 条匹配结果。
+- 前端的“读取配置”只改变从哪个公开仓库读取留言，不涉及发布密钥。
+
+## 文件结构
+
+```text
 guestbook/
-├── index.html    ← 页面结构
-├── style.css     ← 样式表
-├── app.js        ← 核心逻辑（GitHub API 交互）
-└── README.md     ← 本文件
+├── index.html                页面结构
+├── style.css                 洛丽塔新年样式
+├── app.js                    倒计时、飘雪、读取、搜索与提交逻辑
+├── celebration.js            跨年计时、烟花与方块碎裂
+├── cloudflare-worker.js      安全发布 API
+├── wrangler.toml.example     Worker 配置示例（不含 Secret）
+├── .gitignore                排除本地密钥与 Wrangler 文件
+└── README.md                 部署和修改说明
 ```
 
-## 🛡️ 安全提示
+## 本地预览
 
-- 仓库建议设为 **Public**（GitHub Pages 免费版仅支持公开仓库）
-- 不要将高权限 Token 硬编码到 `app.js` 中
-- 建议创建一个**仅限 `public_repo` 权限**的 Token
-- 可在仓库 Settings → Moderation 中开启 Issue 评论限制
+```bash
+python -m http.server 4173 --bind 127.0.0.1
+```
 
-## 📜 License
+访问 `http://127.0.0.1:4173/`。本地测试真实发布前，必须把该 Origin 临时加入 Worker 的 `ALLOWED_ORIGINS`；不要为了测试把 Token 放到网页里。
 
-MIT License — 随意使用、修改、分发 🎉
+## License
+
+MIT

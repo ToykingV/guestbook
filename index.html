@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#d94f7d">
     <title>冬日祝福簿 · 新年留言板</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=permanent-finale">
+    <script src="celebration.js?v=permanent-finale"></script>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📝</text></svg>">
 </head>
 <body>
@@ -17,6 +18,16 @@
         <div class="corner-bow">🎀</div>
     </div>
     <canvas id="snowCanvas" aria-hidden="true"></canvas>
+    <canvas id="fireworksCanvas" aria-hidden="true" hidden></canvas>
+    <canvas id="shatterCanvas" aria-hidden="true" hidden></canvas>
+    <aside id="departureNotice" class="departure-notice" aria-label="跨年庆祝" hidden>
+        <p class="departure-kicker" role="status">✦ 零点到了，新年快乐！ ✦</p>
+        <p class="departure-line">页面即将清空 <time id="departureTimer" role="timer">10:00</time></p>
+        <p class="departure-note">留言不会删除，只是把舞台留给烟花。</p>
+    </aside>
+    <main id="newYearFinale" class="new-year-finale" hidden>
+        <h1 tabindex="-1">新年快乐</h1>
+    </main>
     <div class="container">
         <header class="header">
             <svg class="hero-bow" viewBox="0 0 124 64" aria-hidden="true">
@@ -26,10 +37,8 @@
                 <rect x="54" y="18" width="16" height="17" rx="6" fill="#ffe1ec" stroke="#ad436d" stroke-width="1.5"/>
             </svg>
             <p class="eyebrow">✦ &nbsp; HAPPY NEW YEAR &nbsp; ✦</p>
-            <h1>2027进行时</h1>
-            <p class="subtitle">下雪啦</p>
-            <p class="subtitle">ghp_换行</p>
-            <p class="subtitle">EbHlOh7mGksIppEla1s297bZMRQxN12BDTwJ</p>
+            <h1>冬日祝福簿</h1>
+            <p class="subtitle">把想留给新一年的一句话，写进这场雪里。</p>
             <div class="stats">
                 <span id="msgCount">加载中...</span>
             </div>
@@ -48,7 +57,7 @@
                 <div class="countdown-unit"><strong id="countdownMinutes">00</strong><span>分</span></div>
                 <div class="countdown-unit"><strong id="countdownSeconds">00</strong><span>秒</span></div>
             </div>
-            <p class="countdown-note" id="countdownNote">跨年后会自动切换到下一年的 1 月 1 日</p>
+            <p class="countdown-note" id="countdownNote">零点停雪，烟花亮起</p>
         </section>
         <!-- 留言表单 -->
         <section class="form-section">
@@ -60,6 +69,10 @@
                 <span class="section-hint">留言会保存到 GitHub Issues</span>
             </div>
             <form id="guestbookForm" class="guestbook-form">
+                <div class="honeypot" aria-hidden="true">
+                    <label for="website">网站（请勿填写）</label>
+                    <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+                </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="username">昵称</label>
@@ -75,6 +88,7 @@
                     <textarea id="message" placeholder="说点什么吧...（支持换行）" required maxlength="500" rows="4"></textarea>
                     <div class="char-count"><span id="charCount">0</span> / 500</div>
                 </div>
+                <div id="turnstileContainer" class="turnstile-container" hidden></div>
                 <div class="form-actions">
                     <button type="submit" class="btn-submit" id="submitBtn">
                         <span class="btn-text">🚀 发布留言</span>
@@ -82,8 +96,9 @@
                     </button>
                     <button type="reset" class="btn-reset">🗑️ 清空</button>
                 </div>
+                <p class="submit-note">无需登录。留言会公开，请勿填写真实姓名、手机号、住址等个人信息。</p>
             </form>
-            <div id="formStatus" class="form-status"></div>
+            <div id="formStatus" class="form-status" role="status"></div>
         </section>
         <section class="messages-section">
             <div class="section-header">
@@ -96,7 +111,7 @@
                     <button class="sort-btn" data-sort="oldest" aria-pressed="false">最早</button>
                 </div>
             </div>
-            <!-- I am a comment! <form id="searchForm" class="search-form" role="search">
+            <form id="searchForm" class="search-form" role="search">
                 <label class="sr-only" for="searchInput">查找留言</label>
                 <div class="search-box">
                     <span class="search-icon" aria-hidden="true">⌕</span>
@@ -104,7 +119,7 @@
                     <button type="submit" class="search-submit">查找</button>
                     <button type="button" class="search-clear" id="clearSearch" aria-label="清除搜索">×</button>
                 </div>
-            </form>-->
+            </form>
             <p id="searchStatus" class="search-status" aria-live="polite"></p>
             <div id="messagesList" class="messages-list">
                 <div class="loading">🔄 正在加载留言...</div>
@@ -117,7 +132,7 @@
         </section>
         <!-- 页脚 -->
         <footer class="footer">
-            <p>💡 留言通过 GitHub Issues 存储 | <a href="#" id="configLink">⚙️ 配置</a></p>
+            <p>💡 留言通过 GitHub Issues 存储 | <a href="#" id="configLink">⚙️ 读取配置</a></p>
         </footer>
     </div>
     <!-- 配置弹窗 -->
@@ -126,8 +141,7 @@
             <span class="modal-close" id="modalClose">&times;</span>
             <h2>⚙️ GitHub 配置</h2>
             <p class="config-tip">
-                留言板使用 GitHub Issues 作为存储。<br>
-                请填写你的 GitHub 仓库信息：
+                这里只控制从哪个公开仓库读取留言。发布服务由站点管理员统一配置，访客无需 Token。
             </p>
             <div class="form-group">
                 <label>GitHub 用户名</label>
@@ -137,15 +151,10 @@
                 <label>仓库名称</label>
                 <input type="text" id="cfgRepo" placeholder="如：guestbook">
             </div>
-            <div class="form-group">
-                <label>GitHub Token（可选，提高API限额）</label>
-                <input type="password" id="cfgToken" placeholder="ghp_xxxxxxxxxxxx">
-                <small>Token 仅保存在本地浏览器，不会上传。</small>
-            </div>
             <button id="saveConfig" class="btn-submit">💾 保存配置</button>
             <div id="configStatus" class="form-status"></div>
         </div>
     </div>
-    <script src="app.js"></script>
+    <script src="app.js?v=permanent-finale"></script>
 </body>
-                  </html>
+</html>

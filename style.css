@@ -47,6 +47,74 @@ body:has(.snow-toggle.active) .light-string span:nth-child(odd) { animation: twi
 .lace-ribbon { position: absolute; top: 48%; left: -2%; right: -2%; border-top: 2px dashed rgba(255, 226, 240, .18); border-bottom: 2px dashed rgba(255, 226, 240, .18); color: rgba(255, 226, 240, .2); font-size: 1.4rem; letter-spacing: 1.5rem; text-align: center; padding: .45rem 0; transform: rotate(-2deg); }
 .corner-bow { position: absolute; top: 8rem; left: 4%; font-size: 2rem; transform: rotate(-12deg); filter: drop-shadow(0 4px 5px rgba(173, 74, 118, .16)); }
 #snowCanvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; width: 100%; height: 100%; }
+#fireworksCanvas, #shatterCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+#fireworksCanvas { z-index: 0; }
+#shatterCanvas { z-index: 1010; }
+.celebration-locked, .past-finale { overflow: hidden; }
+.past-finale :is(.container, .festive-backdrop, #snowCanvas) { display: none; }
+.celebration-sky, .past-finale body {
+    background: radial-gradient(ellipse at 50% 78%, #321a3d, #181329 52%, #0d0b1a 95%) fixed;
+}
+.celebration-sky::before, .celebration-sky .festive-backdrop { transition: opacity .8s ease; }
+.goodbye-guestbook::before, .goodbye-guestbook .festive-backdrop, .past-finale body::before { opacity: 0; }
+.departure-notice {
+    position: fixed;
+    z-index: 1001;
+    top: max(.8rem, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(27rem, calc(100% - 1.5rem));
+    padding: .65rem 1rem .7rem;
+    text-align: center;
+    background: linear-gradient(125deg, #fff7ef, #ffe1ef 55%, #f3e4ff);
+    border: 1px solid #ffcfe5;
+    border-radius: 15px;
+    box-shadow: 0 6px 26px #1b0c2370, 0 0 24px #ffaac43b;
+}
+.departure-kicker { color: #8d2b53; font-size: .75rem; font-weight: 700; letter-spacing: .09em; }
+.departure-line { font-size: 1rem; font-weight: 700; }
+.departure-line time { display: inline-block; margin-left: .45rem; font-size: 1.45em; color: #9b3261; font-variant-numeric: tabular-nums; }
+.departure-note { color: #754e66; font-size: .76rem; }
+.departure-notice:not([hidden]) ~ .container { padding-top: 7rem; }
+.new-year-finale {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    text-align: center;
+    pointer-events: none;
+}
+.new-year-finale[hidden] { display: none; }
+.new-year-finale h1 {
+    position: relative;
+    padding: .45em .55em;
+    color: #fff1db;
+    font-family: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", serif;
+    font-size: clamp(2.6rem, 11vw, 8rem);
+    letter-spacing: .075em;
+    line-height: 1.15;
+    text-shadow: 0 2px 10px #4b2444, 0 0 35px #ff98ba99, 0 0 70px #fda46773;
+    animation: finale-entrance 1.15s ease-out both;
+}
+.new-year-finale h1::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -25% -4%;
+    background: radial-gradient(ellipse, #26142eee, #26142e95 38%, transparent 71%);
+}
+.new-year-finale h1:focus { outline: none; }
+@keyframes finale-entrance {
+    from { opacity: 0; transform: translateY(8px) scale(.96); }
+    to { opacity: 1; transform: none; }
+}
 
 a {
     color: var(--primary-light);
@@ -185,6 +253,14 @@ a:hover {
     min-height: 100px;
 }
 
+.honeypot {
+    position: absolute !important;
+    left: -10000px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+}
+
 .char-count {
     text-align: right;
     font-size: 0.8rem;
@@ -198,6 +274,16 @@ a:hover {
     gap: 0.8rem;
     margin-top: 0.5rem;
 }
+
+.submit-note {
+    margin-top: .7rem;
+    color: var(--text-muted);
+    font-size: .78rem;
+    text-align: center;
+}
+
+.turnstile-container { min-height: 65px; margin: .2rem 0 .65rem; }
+.turnstile-container[hidden] { display: none; }
 
 .btn-submit,
 .btn-reset,
@@ -534,6 +620,7 @@ a:hover {
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+    .celebration-sky::before, .celebration-sky .festive-backdrop { transition: none; }
 }
 
 /* ===== 响应式 ===== */
