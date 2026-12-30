@@ -1,6 +1,6 @@
 # 冬日祝福簿
 
-一个以 GitHub Issues 保存内容的新年留言板。公开留言由浏览器直接读取；发布留言经 Cloudflare Worker 代理，因此访客不需要 GitHub 账号，也不需要填写 Token。
+一个以 GitHub Issues 保存内容的新年留言板。浏览和发布都由浏览器直接调用 GitHub API，不需要自建后端。公开留言可以直接浏览，发布留言需要填写自己的 GitHub Token。
 
 ## 功能
 
@@ -8,101 +8,31 @@
 - 洛丽塔新年主题、常态飘雪与动画开关
 - 元旦零点停雪放烟花，十分钟后页面碎成方块颗粒，只留下「新年快乐」和烟花
 - GitHub Issues 留言分页、最新/最早排序和关键词搜索
-- 访客匿名发布，GitHub Token 只保存在 Worker Secret
-- 蜜罐、服务端字段校验、来源限制和频率限制
-- 可选 Cloudflare Turnstile 人机验证
+- 通过个人 GitHub Token 发布留言，Token 只暂存在当前浏览器标签页
 - 手机、平板和桌面响应式布局
 
-## 架构
+## GitHub Pages 部署
 
-```text
-读取/搜索：访客浏览器 ──────────────> GitHub 公共 API
-发布留言：访客浏览器 -> Cloudflare Worker -> GitHub Issues
-                              └── GITHUB_TOKEN（Secret）
-```
-
-不要把 GitHub Token 写进 `app.js`、HTML 或 `wrangler.toml`，也不要尝试在前端拆分或混淆 Token。浏览器最终总能还原它，GitHub 也可能撤销检测到的密钥。
-
-## 第一次部署
-
-### 1. 准备 GitHub 仓库和 Token
-
-1. 确认目标仓库已启用 Issues，建议使用公开仓库。
-2. 在 GitHub 的 **Settings → Developer settings → Personal access tokens → Fine-grained tokens** 新建 Token。
-3. Repository access 只选择留言板仓库；Repository permissions 只授予 **Issues: Read and write**。
-4. 如果任何 Token 曾经出现在聊天、代码、提交记录或网页中，先在 GitHub 撤销它，再创建新的 Token。本项目不会使用已经暴露的 Token。
-
-### 2. 部署 Cloudflare Worker
-
-先安装 Node.js，然后在项目目录执行：
-
-```bash
-npx wrangler@4 login
-```
-
-把 `wrangler.toml.example` 复制为 `wrangler.toml`，修改：
-
-```toml
-[vars]
-GITHUB_OWNER = "toykingv"
-GITHUB_REPO = "guestbook"
-ALLOWED_ORIGINS = "https://toykingv.github.io"
-```
-
-GitHub Pages 的 Origin 只有协议和域名，不包含 `/guestbook/` 路径。本地调试时可临时加入 `http://127.0.0.1:4173`，多个来源用英文逗号分隔。
-
-把新 Token 保存为 Cloudflare Secret；输入时终端不会回显：
-
-```bash
-npx wrangler@4 deploy
-npx wrangler@4 secret put GITHUB_TOKEN
-```
-
-部署结束会返回类似 `https://new-year-guestbook-api.<账号>.workers.dev` 的地址，发布接口为该地址后加 `/api/messages`。
-
-### 3. 连接前端
-
-在 `app.js` 顶部填写完整接口地址：
-
-```javascript
-const SUBMIT_API_URL = 'https://new-year-guestbook-api.<账号>.workers.dev/api/messages';
-```
-
-仓库读取位置也在 `app.js` 顶部配置：
+确认仓库已开启 Issues。希望所有人都能直接浏览，就使用公开仓库。默认读取位置在 `app.js` 顶部配置：
 
 ```javascript
 const DEFAULT_CONFIG = { owner: 'toykingv', repo: 'guestbook' };
 ```
 
-如果 Worker 地址仍是示例占位符，页面会明确显示“发布服务尚未配置”，不会尝试直接调用 GitHub 写入接口。
-
-### 4. 部署 GitHub Pages
-
 1. 将本项目文件提交到仓库。
 2. 在仓库 **Settings → Pages** 中选择 **Deploy from a branch**。
 3. 选择 `main` 分支和根目录并保存。
-4. 打开 `https://<用户名>.github.io/<仓库名>/` 测试读取与发布。
+4. 打开 `https://<用户名>.github.io/<仓库名>/`。无需部署 Worker，也无需设置后端密钥。
 
-## 可选：启用 Turnstile
+## 手动配置 Token
 
-仅靠 CORS 不能阻止脚本直接请求 Worker。公开站点建议同时启用频率限制和 Turnstile。
+1. 在 GitHub 的 [Fine-grained tokens](https://github.com/settings/personal-access-tokens) 页面新建 Token。选择正确的仓库所有者，将权限限制到目标仓库，只授予 **Issues: Read and write**。Token 不会增加其所属账号原本没有的仓库权限。
+2. 打开你信任的留言板页面，点击 **GitHub 配置**。填写仓库所有者、仓库名和自己的 Token，然后保存。
+3. 填写昵称和留言，点击 **发布留言**。GitHub Issue 会记录 Token 所属的 GitHub 账号；表单昵称不能替换这个账号。
 
-1. 在 Cloudflare Turnstile 中创建站点，添加 GitHub Pages 域名。
-2. 把公开的 Site Key 写入 `app.js`：
-
-   ```javascript
-   const TURNSTILE_SITE_KEY = '你的公开 Site Key';
-   ```
-
-3. 把 Secret Key 保存到 Worker，绝不能写入前端：
-
-   ```bash
-   npx wrangler@4 secret put TURNSTILE_SECRET
-   ```
-
-前端只会在配置 Site Key 后显示验证组件；Worker 只会在配置 `TURNSTILE_SECRET` 后强制验证。两边应同时启用。
-
-`wrangler.toml.example` 已配置 `GUESTBOOK_RATE_LIMITER`，默认同一 Cloudflare 机房内每个来源 IP 每分钟最多 3 次请求。这是防刷措施，不是全局配额。Worker 会强制要求该绑定存在。
+- Token 存在当前标签页的会话存储里，普通刷新保留。离开共享设备前请点击 **清除 Token**，或直接在 GitHub 撤销 Token。它只随 API 请求发送给 GitHub，不会写进留言正文或仓库文件。
+- 不要把 Token 写进 JS、HTML、提交记录或聊天，也不要分享给其他访客。曾公开的 Token 应撤销后重新生成。
+- 如果另外部署过旧版 Cloudflare Worker，请在 Cloudflare 控制台删除该 Worker 的旧密钥；此项目的代码更新不会修改线上 Worker。
 
 ## 修改倒计时
 
@@ -127,9 +57,8 @@ const COUNTDOWN_TARGET = '2027-01-01T00:00:00+08:00';
 - 每条留言会创建标题为 `[留言] 昵称` 的 GitHub Issue。
 - 邮箱为选填项，但填写后会公开显示在页面和 Issue 中。
 - 可直接在 GitHub Issues 中关闭或删除不合适的留言。
-- Worker 将访客输入按纯文本写入，避免代发 `@提及` 或外部图片等 GitHub Markdown 内容。
+- 留言正文按纯文本写入 Issue，避免把输入渲染为 `@提及` 或外部图片；旧版留言仍可读取。
 - 公开 API 的匿名读取额度有限；搜索最多可翻阅前 1,000 条匹配结果。
-- 前端的“读取配置”只改变从哪个公开仓库读取留言，不涉及发布密钥。
 
 ## 文件结构
 
@@ -137,11 +66,9 @@ const COUNTDOWN_TARGET = '2027-01-01T00:00:00+08:00';
 guestbook/
 ├── index.html                页面结构
 ├── style.css                 洛丽塔新年样式
-├── app.js                    倒计时、飘雪、读取、搜索与提交逻辑
+├── app.js                    飘雪、读取、搜索、配置与提交逻辑
 ├── celebration.js            跨年计时、烟花与方块碎裂
-├── cloudflare-worker.js      安全发布 API
-├── wrangler.toml.example     Worker 配置示例（不含 Secret）
-├── .gitignore                排除本地密钥与 Wrangler 文件
+├── .gitignore                排除本地密钥文件
 └── README.md                 部署和修改说明
 ```
 
@@ -151,7 +78,7 @@ guestbook/
 python -m http.server 4173 --bind 127.0.0.1
 ```
 
-访问 `http://127.0.0.1:4173/`。本地测试真实发布前，必须把该 Origin 临时加入 Worker 的 `ALLOWED_ORIGINS`；不要为了测试把 Token 放到网页里。
+访问 `http://127.0.0.1:4173/`。如需测试发布，请用页面上的配置表单，不要把真实 Token 写进项目文件。
 
 ## License
 

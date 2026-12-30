@@ -253,14 +253,6 @@ a:hover {
     min-height: 100px;
 }
 
-.honeypot {
-    position: absolute !important;
-    left: -10000px !important;
-    width: 1px !important;
-    height: 1px !important;
-    overflow: hidden !important;
-}
-
 .char-count {
     text-align: right;
     font-size: 0.8rem;
@@ -282,8 +274,6 @@ a:hover {
     text-align: center;
 }
 
-.turnstile-container { min-height: 65px; margin: .2rem 0 .65rem; }
-.turnstile-container[hidden] { display: none; }
 
 .btn-submit,
 .btn-reset,
@@ -560,6 +550,9 @@ a:hover {
     position: absolute;
     top: 1rem;
     right: 1.2rem;
+    border: 0;
+    padding: .15rem .25rem;
+    background: transparent;
     font-size: 1.5rem;
     cursor: pointer;
     color: var(--text-muted);
